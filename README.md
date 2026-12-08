@@ -14,56 +14,33 @@
 
 Средняя по странам продолжительность жизни выросла на каждом континенте. Наибольший прирост в Азии — 24,41 года. В 2007 г. средние по Европе и Африке составили 77,65 и 54,81 года. Корреляция Пирсона между ВВП на душу населения и продолжительностью жизни за 2007 г. равна 0,679. Связь не доказывает причинность.
 
-## Воспроизведение
+## Запуск в Windows PowerShell
 
-Для проекта рекомендуется Python 3.13 (проверено на 3.13.5). В Windows PowerShell, после распаковки архива или клонирования опубликованного репозитория:
+Для запуска нужен Python 3.12. Выполните из папки, где хотите разместить проект:
 
 ```powershell
-python -m venv .venv
+git clone https://github.com/alexatadzhanov/gapminder-DataAnalysis.git
+cd gapminder-DataAnalysis
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-Если проект получен из GitHub после настройки DVC, выполните `dvc pull` с доступом к настроенному DVC-хранилищу. Если проект получен из архива, CSV уже присутствует, но необходимо выполнить первичную настройку DVC (см. ниже).
-
-```powershell
+$archive = Join-Path $env:TEMP "gapminder-dvc.zip"
+Invoke-WebRequest "https://github.com/alexatadzhanov/gapminder-DataAnalysis/releases/download/gapminder-data-v1/gapminder-dvc.zip" -OutFile $archive
+Expand-Archive -LiteralPath $archive -DestinationPath .dvc-storage -Force
+.\.venv\Scripts\dvc.exe pull
 .\.venv\Scripts\python.exe -m jupyter notebook notebooks/analysis.ipynb
 ```
 
-В Jupyter выполнить Restart Kernel and Run All Cells. Для проверки из консоли:
+В меню Kernel выберите Restart Kernel and Run All Cells. В результате появятся таблицы Pandas и SQLite и четыре графика. Средние значения по континентам рассчитаны по странам без взвешивания по населению.
+
+## Версии данных
+
+Git хранит ноутбук, конфигурацию и указатель `data/raw_dataset.csv.dvc`. Указатель содержит имя файла, размер и MD5. DVC использует эту сумму для поиска версии CSV в хранилище. Копия хранилища доступна в разделе Releases. После распаковки команда `dvc pull` восстанавливает рабочий CSV.
+
+Проверка из корня проекта:
 
 ```powershell
-.\.venv\Scripts\python.exe -m jupyter nbconvert --to notebook --execute --inplace notebooks/analysis.ipynb
+.\.venv\Scripts\dvc.exe status
+(Get-FileHash data/raw_dataset.csv -Algorithm SHA256).Hash
 ```
 
-## DVC
-
-Git хранит код и небольшие метаданные, а не версии больших исходных файлов. DVC связывает содержимое CSV с хешем в `.dvc`-файле и хранит сами данные в отдельном кеше или удалённом хранилище. Это позволяет воспроизводить анализ по конкретной версии кода и данных.
-
-В среде сборки DVC не был установлен, поэтому первичная настройка выполняется на компьютере студента. CSV уже исключён из Git. После установки зависимостей выполнить из корня проекта:
-
-```powershell
-.\.venv\Scripts\dvc.exe init
-.\.venv\Scripts\dvc.exe add data/raw_dataset.csv
-git add .dvc .dvcignore data/.gitignore data/raw_dataset.csv.dvc
-git commit -m "feat: track raw dataset with DVC"
-```
-
-Для демонстрации локального хранилища DVC (оно находится рядом с папкой проекта, а не внутри Git):
-
-```powershell
-.\.venv\Scripts\dvc.exe remote add --local -d labstore ../gapminder-dvc-storage
-.\.venv\Scripts\dvc.exe push
-```
-
-Локальное хранилище не доступно другим компьютерам. Для полноценного `dvc pull` из нового клона нужен общий DVC remote (например, доступное преподавателю объектное или файловое хранилище); настройте его и сохраните безопасную конфигурацию без секретов, затем выполните `dvc push`.
-
-## GitHub
-
-Создать пустой репозиторий (без README), затем в локальном проекте выполнить:
-
-```powershell
-git remote add origin https://github.com/ВАШ_ЛОГИН/lr7-gapminder.git
-git push -u origin main
-```
-
-При получении проекта из GitHub: `git clone https://github.com/ВАШ_ЛОГИН/lr7-gapminder.git`, перейти в папку, установить зависимости, выполнить `dvc pull` и запустить notebook. Локальные коммиты уже включены в архив. GitHub и DVC должны быть фактически настроены и проверены до сдачи.
+Ожидаемая SHA-256 — `CA80E5AC06489BDC4BEFE2499B3BE027BF6FD558A271FD0DC3B8E434F32CCA6D`. Для защиты можно открыть историю коммитов и журнал проверки [сохранения, восстановления и запуска ноутбука на Windows](https://github.com/alexatadzhanov/gapminder-DataAnalysis/actions/runs/48146417444).
