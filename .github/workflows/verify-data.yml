@@ -1,0 +1,61 @@
+name: Verify Gapminder data
+on:
+  push:
+    paths:
+      - '.github/workflows/verify-data.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt plotly==6.5.2
+      - name: Recover original CSV
+        shell: python
+        run: |
+          import hashlib
+          from pathlib import Path
+          import plotly.express as px
+          columns = ["country", "year", "pop", "continent", "lifeExp", "gdpPercap"]
+          frame = px.data.gapminder()[columns]
+          path = Path("data/raw_dataset.csv")
+          for ending in ["\n", "\r\n"]:
+              data = frame.to_csv(index=False, lineterminator=ending).encode("utf-8")
+              if hashlib.sha256(data).hexdigest() == "ca80e5ac06489bdc4befe2499b3be027bf6fd558a271fd0dc3b8e434f32cca6d":
+                  path.write_bytes(data)
+                  break
+          else:
+              raise ValueError("CSV checksum mismatch")
+      - name: Verify DVC push and pull
+        shell: pwsh
+        run: |
+          dvc init
+          if ($LASTEXITCODE) { exit 1 }
+          dvc add data/raw_dataset.csv
+          if ($LASTEXITCODE) { exit 1 }
+          dvc remote add -d labstore .dvc-storage
+          if ($LASTEXITCODE) { exit 1 }
+          dvc push
+          if ($LASTEXITCODE) { exit 1 }
+          $check = Join-Path $env:RUNNER_TEMP 'gapminder-check'
+          git clone . $check
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item .dvc "$check/.dvc" -Recurse -Exclude cache,tmp
+          Copy-Item data/raw_dataset.csv.dvc "$check/data"
+          $store = (Resolve-Path .dvc-storage).Path
+          Push-Location $check
+          dvc remote modify --local labstore url $store
+          if ($LASTEXITCODE) { exit 1 }
+          dvc pull
+          if ($LASTEXITCODE) { exit 1 }
+          if ((Get-FileHash data/raw_dataset.csv).Hash -ne 'CA80E5AC06489BDC4BEFE2499B3BE027BF6FD558A271FD0DC3B8E434F32CCA6D') { throw 'Restored CSV checksum mismatch' }
+          python -m nbconvert --to notebook --execute --output-dir=$env:RUNNER_TEMP notebooks/analysis.ipynb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gapminder-dvc-storage
+          path: .dvc-storage/files
